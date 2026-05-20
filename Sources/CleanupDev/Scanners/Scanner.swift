@@ -37,6 +37,7 @@ extension Scanner {
 enum ScannerRegistry {
     static func all(config: AppConfig) -> [Scanner] {
         [
+            // Dev caches
             XcodeScanner(),
             SimulatorScanner(),
             FlutterScanner(),
@@ -46,6 +47,14 @@ enum ScannerRegistry {
             NodeScanner(),
             DockerScanner(),
             DaVinciScanner(),
+            // System caches (clean-my-mac scope)
+            SystemCachesScanner(),
+            BrowserScanner(),
+            HomebrewScanner(),
+            iOSBackupScanner(),
+            MailMessagesScanner(),
+            OldDownloadsScanner(),
+            // Native macOS mechanisms
             TimeMachineScanner(),
             TrashScanner()
         ]

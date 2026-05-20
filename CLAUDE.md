@@ -1,9 +1,12 @@
 # cleanup-dev
 
 CLI macOS qui scanne et nettoie les caches de développement (Flutter, Android, iOS,
-Node, Docker, JetBrains, etc.) ainsi qu'un ensemble de caches système au-delà du dev.
-Le binaire propose deux modes : un TUI interactif plein écran (par défaut) et un
-mode CLI scriptable pour automation.
+Node, Docker, JetBrains, etc.) ainsi qu'un ensemble de caches système au-delà du dev
+(navigateurs, ~/Library/Caches/*, Homebrew, iOS backups, Mail/Messages, vieux
+téléchargements, Time Machine, Corbeille). Le binaire propose deux modes : un TUI
+interactif plein écran (par défaut, avec une vue camembert via la touche `p`) et un
+mode CLI scriptable pour automation. La touche `p` (TUI) ou `--chart` (mode plat)
+affiche un donut chart ASCII de la répartition par catégorie.
 
 ## Stack
 
@@ -35,6 +38,14 @@ Sources/CleanupDev/
 ├── TUI/                    # rendering ANSI : RawMode, KeyReader, Screen, BarRenderer, PieChart
 ├── Core/                   # Shell, DiskUtils, ANSI, Trash, Logger, Config, ProjectDetector
 └── Models/                 # Safety (enum), CleanCategory, ScanReport
+
+Tests/CleanupDevTests/
+├── DiskUtilsTests.swift        # formatBytes, expandTilde, folderSize via du
+├── ProjectDetectorTests.swift  # marker detection, depth, exclude, noise skipping
+├── BarRendererTests.swift      # bar + ProgressBar edge cases (zero/full/overflow)
+├── PieChartTests.swift         # slice grouping, empty/zero rendering
+├── ConfigTests.swift           # Codable roundtrip, totals
+└── ShellTests.swift            # echo, which, missing binary
 ```
 
 Le **protocole `Scanner`** (Sources/CleanupDev/Scanners/Scanner.swift) est le point
@@ -110,6 +121,29 @@ Le `Logger` (singleton) bufferise les lignes et flush à la fin.
 répertoires temporaires (`FileManager.default.temporaryDirectory`) pour ne pas
 toucher au home réel. Pas de mocks — on shell-out à `du` et à `FileManager`
 comme en prod.
+
+## Scanners disponibles
+
+**Caches dev** : Xcode, Simulators, Flutter/Dart (pub-cache, .dart, .flutter),
+CocoaPods, Android/Gradle (caches, wrapper, AVD snapshots), JetBrains, Node
+(npm/yarn/pnpm + node_modules détectés), Docker, DaVinci Resolve.
+
+**Caches système (clean-my-mac scope)** : ~/Library/Caches/* (apps tierces),
+navigateurs (Safari, Chrome, Firefox, Brave, Edge, Arc), Homebrew (`brew cleanup`),
+iOS device backups (MobileSync), Mail Downloads + Messages Attachments, vieux
+téléchargements (~/Downloads >90j, >5 MB).
+
+**Mécanismes natifs macOS** : Time Machine local snapshots, Corbeille (vidage).
+
+Pour ajouter un scanner, voir la section "Ajouter un nouveau scanner" et inscrire
+l'instance dans `ScannerRegistry.all(config:)` (Scanner.swift).
+
+## Pie chart
+
+`TUI/PieChart.swift` rend un donut chart ASCII via algorithme polaire (calcule
+distance + angle pour chaque cellule, choisit la slice via boundaries cumulatives).
+Top 6 catégories en couleurs distinctes, tail regroupé en "Autre". Aspect ratio
+compensé (`aspect: 0.5`) car les cellules terminal sont ~2× plus hautes que larges.
 
 ## Sécurité : ce qui n'est JAMAIS supprimé
 

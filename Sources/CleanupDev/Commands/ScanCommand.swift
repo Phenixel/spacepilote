@@ -10,6 +10,9 @@ struct ScanCommand: ParsableCommand {
     @Flag(name: .long, help: "Sortie JSON pour pipelines")
     var json: Bool = false
 
+    @Flag(name: .long, help: "Afficher un camembert ASCII de la répartition")
+    var chart: Bool = false
+
     func run() throws {
         let config = AppConfig.loadOrCreate()
         let scanners = ScannerRegistry.all(config: config)
@@ -26,6 +29,9 @@ struct ScanCommand: ParsableCommand {
             }
         } else {
             printTextReport(report)
+            if chart {
+                printPieChart(report)
+            }
         }
 
         Logger.shared.summary(scannedBytes: report.totalScanned, freedBytes: 0)
@@ -79,4 +85,20 @@ func printTextReport(_ report: ScanReport) {
     print("  Total analysé        : \(ANSI.paint(DiskUtils.formatBytes(report.totalScanned), .bold))")
     print("  Libérable (safe)     : \(ANSI.paint(DiskUtils.formatBytes(report.totalFreeableSafe), .green))")
     print("  Libérable (agressif) : \(ANSI.paint(DiskUtils.formatBytes(report.totalFreeableAggressive), .yellow))")
+}
+
+func printPieChart(_ report: ScanReport) {
+    let items = report.categories.map { ($0.name, $0.totalBytes) }
+    let slices = PieChart.slices(from: items, topN: 6)
+    let (donut, legend) = PieChart.render(slices: slices, rows: 13, cols: 34, innerRatio: 0.45)
+    print()
+    print(ANSI.paint("Répartition", .bold))
+    let height = max(donut.count, legend.count)
+    let pad = max(0, (donut.count - legend.count) / 2)
+    for i in 0..<height {
+        let d = i < donut.count ? donut[i] : String(repeating: " ", count: 34)
+        let lIndex = i - pad
+        let l = (lIndex >= 0 && lIndex < legend.count) ? legend[lIndex] : ""
+        print("  \(d)    \(l)")
+    }
 }

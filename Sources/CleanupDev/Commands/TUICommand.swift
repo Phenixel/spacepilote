@@ -43,6 +43,7 @@ final class TUIApp {
     enum ViewMode {
         case scanning(progress: (current: Int, total: Int, label: String))
         case list
+        case pie
         case detail(categoryId: String, cursor: Int)
         case confirm
         case cleaning(progress: (label: String, freedSoFar: Int64))
@@ -103,6 +104,8 @@ final class TUIApp {
             switch mode {
             case .list:
                 if handleListKey(key) == .quit { return }
+            case .pie:
+                if handlePieKey(key) == .quit { return }
             case .detail:
                 if handleDetailKey(key) == .quit { return }
             case .confirm:
@@ -143,9 +146,23 @@ final class TUIApp {
         case .char("h"):
             deletionMode = (deletionMode == .hard) ? .trash : .hard
             setStatus("Mode: \(deletionLabel())", duration: 2)
+        case .char("p"):
+            mode = .pie
         case .char("?"):
-            setStatus("↑↓ nav · espace toggle · enter détail · c clean · a all · s rescan · d dry-run · h hard · q quit", duration: 5)
+            setStatus("↑↓ nav · espace toggle · enter détail · c clean · p répartition · a all · s rescan · d dry-run · h hard · q quit", duration: 5)
         case .char("q"), .escape:
+            return .quit
+        default:
+            break
+        }
+        return .continue
+    }
+
+    private func handlePieKey(_ key: Key) -> LoopAction {
+        switch key {
+        case .char("p"), .escape, .char("q"), .backspace, .enter:
+            mode = .list
+        case .char("Q"):
             return .quit
         default:
             break
@@ -232,6 +249,7 @@ final class TUIApp {
         switch mode {
         case .scanning(let p): renderScanning(progress: p)
         case .list: renderList()
+        case .pie: renderPie()
         case .detail(let id, let c): renderDetail(categoryId: id, localCursor: c)
         case .confirm: renderConfirm()
         case .cleaning(let p): renderCleaning(progress: p)
@@ -337,6 +355,32 @@ final class TUIApp {
         }
 
         screen.put(row: screen.rows - 1, help)
+    }
+
+    private func renderPie() {
+        screen.put(row: 0, headerLine())
+        screen.put(row: 1, ANSI.paint("Répartition par catégorie — Total \(DiskUtils.formatBytes(report.totalScanned))", .bold))
+        screen.put(row: 2, String(repeating: "─", count: screen.cols))
+
+        let items = report.categories.map { ($0.name, $0.totalBytes) }
+        let slices = PieChart.slices(from: items, topN: 6)
+        let donutRows = max(11, min(17, screen.rows - 6))
+        let donutCols = min(34, screen.cols / 2 - 2)
+        let (donut, legend) = PieChart.render(slices: slices, rows: donutRows, cols: donutCols, innerRatio: 0.45)
+
+        let startRow = 4
+        for (i, line) in donut.enumerated() {
+            screen.put(row: startRow + i, "  " + line)
+        }
+
+        let legendCol = donutCols + 6
+        let legendStartRow = startRow + max(0, (donut.count - legend.count) / 2)
+        for (i, line) in legend.enumerated() {
+            let padded = String(repeating: " ", count: legendCol) + line
+            screen.put(row: legendStartRow + i, padded.truncateVisible(screen.cols))
+        }
+
+        screen.put(row: screen.rows - 1, ANSI.paint("p/esc retour à la liste · Q quitter", .dim))
     }
 
     private func renderDetail(categoryId: String, localCursor: Int) {
