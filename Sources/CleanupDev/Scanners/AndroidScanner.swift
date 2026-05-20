@@ -47,7 +47,8 @@ struct AndroidScanner: Scanner {
             id: id,
             name: displayName,
             safety: .aggressive,
-            description: "Gradle caches/wrapper, SDK temp, AVD snapshots",
+            description: "Gradle caches/wrapper, SDK temp, AVD snapshots, system-images",
+            safetyReason: "Gradle re-téléchargera les dépendances au prochain build Android (peut prendre 10+ min sur un gros projet). Les system-images sont les images d'émulateurs Android — leur re-téléchargement est lent. ⚠ Vérifier dans les détails que tu veux bien tout supprimer.",
             items: items,
             scannerToken: id
         )

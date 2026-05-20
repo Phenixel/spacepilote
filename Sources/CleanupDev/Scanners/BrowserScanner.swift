@@ -58,6 +58,7 @@ struct BrowserScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "Caches HTTP, code et GPU de Safari/Chrome/Firefox/Brave/Edge/Arc",
+            safetyReason: "Les caches navigateur sont re-téléchargés à la navigation (chargement légèrement plus lent au premier accès à chaque site). Aucun impact sur tes favoris, historique, mots de passe ou extensions.",
             items: items,
             scannerToken: id
         )

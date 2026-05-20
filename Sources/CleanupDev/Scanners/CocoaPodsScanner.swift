@@ -18,6 +18,7 @@ struct CocoaPodsScanner: Scanner {
             name: displayName,
             safety: .aggressive,
             description: "Repos clonés (regénérables via `pod setup`) et caches",
+            safetyReason: "Les repos seront re-clonés via `pod setup` ou `pod install` (5-10 minutes pour le specs repo principal).",
             items: items,
             scannerToken: id
         )

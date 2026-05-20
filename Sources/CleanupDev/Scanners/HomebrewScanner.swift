@@ -31,9 +31,15 @@ struct HomebrewScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "Téléchargements de formules + anciens artefacts (regénérés à la prochaine install)",
+            safetyReason: "Anciens téléchargements de bottles et symlinks orphelins, supprimés par `brew cleanup`. Les paquets installés ne sont pas touchés.",
             items: items,
             scannerToken: id
         )
+    }
+
+    func previewCommands(category: CleanCategory, mode: DeletionMode) -> [String] {
+        if mode == .dryRun { return ["(dry-run) brew cleanup -s --prune=all"] }
+        return ["brew cleanup -s --prune=all"]
     }
 
     func clean(category: CleanCategory, mode: DeletionMode, progress: (String) -> Void) -> Int64 {

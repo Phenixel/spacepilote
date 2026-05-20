@@ -36,6 +36,7 @@ struct OldDownloadsScanner: Scanner {
             name: displayName,
             safety: .aggressive,
             description: "Fichiers de ~/Downloads plus vieux que 90j (>5 MB)",
+            safetyReason: "⚠ Fichiers téléchargés depuis plus de 90 jours, mais pouvant être importants (installeurs, archives perso, documents). Utilise la vue détail (entrée) pour cocher/décocher individuellement chaque fichier.",
             items: items,
             requiresExplicitConfirmation: true,
             scannerToken: id

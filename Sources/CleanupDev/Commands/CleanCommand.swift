@@ -45,12 +45,28 @@ struct CleanCommand: ParsableCommand {
             print()
             print(ANSI.paint(category.name, .bold) + ANSI.paint("  (\(DiskUtils.formatBytes(category.totalBytes)), \(category.safety.label))", .dim))
             print(ANSI.paint("  \(category.description)", .dim))
+            let reasonColor: ANSI.Color = category.safety == .safe ? .gray : .yellow
+            print(ANSI.paint("  Pourquoi : \(category.safetyReason)", reasonColor))
             for item in category.items.prefix(5) {
                 let label = item.label ?? item.path
                 print(ANSI.paint("    • \(label) — \(DiskUtils.formatBytes(item.sizeBytes))", .gray))
             }
             if category.items.count > 5 {
                 print(ANSI.paint("    … (\(category.items.count - 5) entrées de plus)", .gray))
+            }
+
+            // Show commands that will run
+            if let scanner = scannerMap[category.scannerToken] {
+                let commands = scanner.previewCommands(category: category, mode: mode)
+                if !commands.isEmpty {
+                    print(ANSI.paint("  Commandes :", .dim, .bold))
+                    for cmd in commands.prefix(5) {
+                        print(ANSI.paint("    → \(cmd)", .cyan))
+                    }
+                    if commands.count > 5 {
+                        print(ANSI.paint("    … (\(commands.count - 5) commandes de plus)", .dim))
+                    }
+                }
             }
 
             let shouldClean: Bool

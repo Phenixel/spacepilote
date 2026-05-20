@@ -12,9 +12,17 @@ struct TUICommand: ParsableCommand {
 
     func run() throws {
         guard isatty(fileno(stdout)) != 0 else {
-            print("STDOUT n'est pas un terminal — bascule vers --scan plat.")
-            let scan = ScanCommand()
-            try scan.run()
+            // Avoid ScanCommand() which would leave @Flag properties uninitialized.
+            // Call the scan + print logic directly.
+            let config = AppConfig.loadOrCreate()
+            let scanners = ScannerRegistry.all(config: config)
+            Logger.shared.section("Scan (fallback: stdout n'est pas un terminal)")
+            let report = runScan(scanners: scanners, config: config, showProgress: false)
+            printTextReport(report)
+            Logger.shared.summary(scannedBytes: report.totalScanned, freedBytes: 0)
+            let url = Logger.shared.flush()
+            print()
+            print(ANSI.paint("Rapport écrit : \(url.path)", .dim))
             return
         }
 
@@ -29,9 +37,11 @@ final class TUIApp {
     private var scanners: [Scanner]
     private var scannerMap: [String: Scanner] = [:]
     private var report: ScanReport = ScanReport(categories: [], generatedAt: Date())
-    private var selected: Set<String> = []
+    /// Per-category item selection. Empty set / missing key = nothing selected.
+    private var itemSelection: [String: Set<Int>] = [:]
     private var cursor: Int = 0
     private var scroll: Int = 0
+    private var confirmScroll: Int = 0
     private var screen: Screen
     private var mode: ViewMode = .list
     private var statusMessage: String?
@@ -90,8 +100,68 @@ final class TUIApp {
 
     private func preselectSafeCategories() {
         for cat in report.categories where cat.safety == .safe && !cat.requiresExplicitConfirmation {
-            selected.insert(cat.id)
+            itemSelection[cat.id] = Set(0..<cat.items.count)
         }
+    }
+
+    // MARK: — Selection helpers
+
+    private func selectedIndices(_ catId: String) -> Set<Int> {
+        itemSelection[catId] ?? []
+    }
+
+    private func categorySelectionState(_ cat: CleanCategory) -> SelectionState {
+        let count = selectedIndices(cat.id).count
+        if count == 0 { return .none }
+        if count == cat.items.count { return .full }
+        return .partial
+    }
+
+    private func toggleCategory(_ cat: CleanCategory) {
+        switch categorySelectionState(cat) {
+        case .none, .partial:
+            itemSelection[cat.id] = Set(0..<cat.items.count)
+        case .full:
+            itemSelection[cat.id] = []
+        }
+    }
+
+    private func toggleItem(catId: String, index: Int) {
+        var current = itemSelection[catId] ?? []
+        if current.contains(index) {
+            current.remove(index)
+        } else {
+            current.insert(index)
+        }
+        itemSelection[catId] = current
+    }
+
+    private func setAllInDetail(catId: String, all: Bool) {
+        guard let cat = report.categories.first(where: { $0.id == catId }) else { return }
+        itemSelection[catId] = all ? Set(0..<cat.items.count) : []
+    }
+
+    private func selectedSize(catId: String) -> Int64 {
+        guard let indices = itemSelection[catId],
+              let cat = report.categories.first(where: { $0.id == catId }) else { return 0 }
+        return indices.reduce(Int64(0)) { acc, idx in
+            idx < cat.items.count ? acc + cat.items[idx].sizeBytes : acc
+        }
+    }
+
+    private func totalSelectedSize() -> Int64 {
+        report.categories.reduce(Int64(0)) { $0 + selectedSize(catId: $1.id) }
+    }
+
+    private func selectedCategories() -> [(CleanCategory, Set<Int>)] {
+        report.categories.compactMap { cat in
+            let indices = selectedIndices(cat.id)
+            return indices.isEmpty ? nil : (cat, indices)
+        }
+    }
+
+    enum SelectionState {
+        case none, partial, full
     }
 
     // MARK: — Main loop
@@ -126,18 +196,28 @@ final class TUIApp {
         case .up: moveCursor(by: -1)
         case .down: moveCursor(by: 1)
         case .space:
-            if let cat = currentCategory() { toggle(cat) }
+            if let cat = currentCategory() { toggleCategory(cat) }
         case .enter:
             if let cat = currentCategory() {
                 mode = .detail(categoryId: cat.id, cursor: 0)
             }
         case .char("c"):
-            if !selected.isEmpty { mode = .confirm }
-            else { setStatus("Aucune catégorie sélectionnée", duration: 2) }
+            if !selectedCategories().isEmpty {
+                confirmScroll = 0
+                mode = .confirm
+            } else {
+                setStatus("Aucun élément sélectionné", duration: 2)
+            }
         case .char("a"):
-            if selected.count == report.categories.count { selected.removeAll() }
-            else { selected = Set(report.categories.map { $0.id }) }
+            let allCount = report.categories.reduce(0) { $0 + $1.items.count }
+            let selCount = itemSelection.values.reduce(0) { $0 + $1.count }
+            if selCount == allCount {
+                itemSelection.removeAll()
+            } else {
+                for cat in report.categories { itemSelection[cat.id] = Set(0..<cat.items.count) }
+            }
         case .char("s"):
+            itemSelection.removeAll()
             performScan()
             preselectSafeCategories()
         case .char("d"):
@@ -177,11 +257,28 @@ final class TUIApp {
             return .continue
         }
         switch key {
-        case .up: localCursor = max(0, localCursor - 1); mode = .detail(categoryId: id, cursor: localCursor)
-        case .down: localCursor = min(cat.items.count - 1, localCursor + 1); mode = .detail(categoryId: id, cursor: localCursor)
-        case .escape, .char("q"), .backspace: mode = .list
-        case .char("Q"): return .quit
-        default: break
+        case .up:
+            localCursor = max(0, localCursor - 1)
+            mode = .detail(categoryId: id, cursor: localCursor)
+        case .down:
+            localCursor = min(cat.items.count - 1, localCursor + 1)
+            mode = .detail(categoryId: id, cursor: localCursor)
+        case .space:
+            toggleItem(catId: id, index: localCursor)
+        case .char("a"):
+            let allSelected = selectedIndices(id).count == cat.items.count
+            setAllInDetail(catId: id, all: !allSelected)
+        case .char("i"):
+            // Invert selection
+            let current = selectedIndices(id)
+            let all = Set(0..<cat.items.count)
+            itemSelection[id] = all.subtracting(current)
+        case .escape, .char("q"), .backspace:
+            mode = .list
+        case .char("Q"):
+            return .quit
+        default:
+            break
         }
         return .continue
     }
@@ -197,7 +294,12 @@ final class TUIApp {
             deletionMode = (deletionMode == .dryRun) ? .trash : .dryRun
         case .char("h"):
             deletionMode = (deletionMode == .hard) ? .trash : .hard
-        default: break
+        case .up:
+            confirmScroll = max(0, confirmScroll - 1)
+        case .down:
+            confirmScroll += 1  // bounded in render
+        default:
+            break
         }
         return .continue
     }
@@ -217,23 +319,14 @@ final class TUIApp {
         return report.categories[cursor]
     }
 
-    private func toggle(_ cat: CleanCategory) {
-        if selected.contains(cat.id) {
-            selected.remove(cat.id)
-        } else {
-            selected.insert(cat.id)
-        }
-    }
-
     private func executeCleaning() {
-        for catId in selected {
-            guard let cat = report.categories.first(where: { $0.id == catId }),
-                  let scanner = scannerMap[cat.scannerToken] else { continue }
+        for (cat, indices) in selectedCategories() {
+            guard let scanner = scannerMap[cat.scannerToken] else { continue }
+            let filtered = cat.filtered(by: indices)
+            guard !filtered.items.isEmpty else { continue }
             mode = .cleaning(progress: (cat.name, totalFreed))
             render()
-            let freed = scanner.clean(category: cat, mode: deletionMode) { _ in
-                // No live update during a single category to keep TUI simple.
-            }
+            let freed = scanner.clean(category: filtered, mode: deletionMode) { _ in }
             totalFreed += freed
             mode = .cleaning(progress: (cat.name + " — terminé", totalFreed))
             render()
@@ -305,9 +398,14 @@ final class TUIApp {
             guard idx < totalRows else { break }
             let cat = report.categories[idx]
             let isCursor = (idx == cursor)
-            let isSelected = selected.contains(cat.id)
+            let state = categorySelectionState(cat)
 
-            let checkbox = isSelected ? "[\(ANSI.paint("x", .green))]" : "[ ]"
+            let checkbox: String
+            switch state {
+            case .none: checkbox = "[ ]"
+            case .partial: checkbox = "[\(ANSI.paint("~", .yellow))]"
+            case .full: checkbox = "[\(ANSI.paint("x", .green))]"
+            }
             let cursorMark = isCursor ? ANSI.paint("›", .cyan, .bold) : " "
             let name = cat.name.padding(toLength: labelWidth, withPad: " ", startingAt: 0)
             let bar = BarRenderer.bar(value: cat.totalBytes, max: maxBytes, width: barWidth)
@@ -319,7 +417,16 @@ final class TUIApp {
                 ? ANSI.paint(" safe ", .green, .inverse)
                 : ANSI.paint(" aggr ", .yellow, .inverse)
 
-            var line = "\(cursorMark) \(checkbox) \(name) \(coloredBar) \(size) \(badge)"
+            // Partial indicator: show "(x/y)" if not full or empty
+            let partialMark: String = {
+                let sel = selectedIndices(cat.id).count
+                if sel > 0 && sel < cat.items.count {
+                    return ANSI.paint(" (\(sel)/\(cat.items.count))", .yellow)
+                }
+                return ""
+            }()
+
+            var line = "\(cursorMark) \(checkbox) \(name) \(coloredBar) \(size) \(badge)\(partialMark)"
             if isCursor {
                 line = ANSI.paint(line.truncateVisible(screen.cols), .bold)
             }
@@ -341,17 +448,14 @@ final class TUIApp {
         let footerRow = screen.rows - 2
         screen.put(row: footerRow, String(repeating: "─", count: screen.cols))
 
-        let selectedBytes = report.categories
-            .filter { selected.contains($0.id) }
-            .reduce(Int64(0)) { $0 + $1.totalBytes }
-        let selectionStr = "Sélectionné: \(ANSI.paint(DiskUtils.formatBytes(selectedBytes), .bold, .green))  (\(selected.count)/\(report.categories.count))"
+        let selectedBytes = totalSelectedSize()
+        let activeCats = selectedCategories().count
+        let selectionStr = "Sélectionné: \(ANSI.paint(DiskUtils.formatBytes(selectedBytes), .bold, .green))  (\(activeCats)/\(report.categories.count) cat.)"
         let help = ANSI.paint("↑↓ nav · space toggle · ↵ détail · c clean · a all · s rescan · d/h mode · ? aide · q quit", .dim)
         screen.put(row: footerRow + 1, selectionStr)
 
         if let msg = statusMessage, Date() < statusUntil {
             screen.put(row: footerRow + 1, ANSI.paint("  " + msg, .yellow))
-        } else {
-            screen.put(row: 0, headerLine())  // re-paint header to keep alignment
         }
 
         screen.put(row: screen.rows - 1, help)
@@ -386,62 +490,136 @@ final class TUIApp {
     private func renderDetail(categoryId: String, localCursor: Int) {
         guard let cat = report.categories.first(where: { $0.id == categoryId }) else { return }
         screen.put(row: 0, headerLine())
-        screen.put(row: 1, ANSI.paint("Détail: \(cat.name) — \(DiskUtils.formatBytes(cat.totalBytes))", .bold))
+        let selCount = selectedIndices(categoryId).count
+        let selSize = DiskUtils.formatBytes(selectedSize(catId: categoryId))
+        let title = "Détail: \(cat.name) — \(DiskUtils.formatBytes(cat.totalBytes))  " +
+                    ANSI.paint("[\(selCount)/\(cat.items.count) sélectionnés, \(selSize)]", .green)
+        screen.put(row: 1, ANSI.paint(title, .bold))
         screen.put(row: 2, ANSI.paint(cat.description, .dim))
         screen.put(row: 3, String(repeating: "─", count: screen.cols))
 
         let maxItemBytes = cat.items.map { $0.sizeBytes }.max() ?? 1
-        let barWidth = max(10, screen.cols - 60)
+        let barWidth = max(10, screen.cols - 64)
         let firstRow = 4
         let availableRows = max(3, screen.rows - firstRow - 2)
         let total = cat.items.count
         let scrollStart = max(0, min(localCursor - availableRows / 2, total - availableRows))
         let start = max(0, scrollStart)
+        let selectedSet = selectedIndices(categoryId)
 
         for offset in 0..<availableRows {
             let idx = start + offset
             guard idx < total else { break }
             let item = cat.items[idx]
+            let isSelected = selectedSet.contains(idx)
             let cursorMark = idx == localCursor ? ANSI.paint("›", .cyan, .bold) : " "
-            let label = (item.label ?? (item.path as NSString).lastPathComponent).padding(toLength: 40, withPad: " ", startingAt: 0)
+            let checkbox = isSelected ? "[\(ANSI.paint("x", .green))]" : "[ ]"
+            let labelText = item.label ?? (item.path as NSString).lastPathComponent
+            let label = labelText.padding(toLength: 40, withPad: " ", startingAt: 0)
             let bar = BarRenderer.bar(value: item.sizeBytes, max: maxItemBytes, width: barWidth)
-            let coloredBar = cat.safety == .safe ? ANSI.paint(bar, .green) : ANSI.paint(bar, .yellow)
+            let coloredBar = isSelected
+                ? (cat.safety == .safe ? ANSI.paint(bar, .green) : ANSI.paint(bar, .yellow))
+                : ANSI.paint(bar, .gray)
             let size = DiskUtils.formatBytes(item.sizeBytes)
-            var line = "\(cursorMark) \(label) \(coloredBar) \(size)"
-            if idx == localCursor { line = ANSI.paint(line.truncateVisible(screen.cols), .bold) }
+            var line = "\(cursorMark) \(checkbox) \(label) \(coloredBar) \(size)"
+            if !isSelected {
+                line = ANSI.paint(line, .dim)
+            }
+            if idx == localCursor {
+                line = ANSI.paint(line.truncateVisible(screen.cols), .bold)
+            }
             screen.put(row: firstRow + offset, line.truncateVisible(screen.cols))
         }
 
-        screen.put(row: screen.rows - 1, ANSI.paint("esc retour · q retour · Q quitter app", .dim))
+        screen.put(row: screen.rows - 1, ANSI.paint("↑↓ nav · space toggle · a all · i inverse · esc retour", .dim))
     }
 
     private func renderConfirm() {
         screen.put(row: 0, headerLine())
 
-        let selectedCats = report.categories.filter { selected.contains($0.id) }
-        let totalSelected = selectedCats.reduce(Int64(0)) { $0 + $1.totalBytes }
+        let selectedPairs = selectedCategories()
+        let totalSelected = totalSelectedSize()
 
-        var row = 2
-        screen.put(row: row, ANSI.paint("Confirmation du nettoyage", .bold))
-        row += 1
-        screen.put(row: row, "Mode actuel : \(deletionLabel())")
-        row += 1
-        screen.put(row: row, "À libérer  : \(ANSI.paint(DiskUtils.formatBytes(totalSelected), .bold, .green))")
-        row += 2
-        screen.put(row: row, ANSI.paint("Catégories sélectionnées :", .bold))
-        row += 1
+        screen.put(row: 1, ANSI.paint("Confirmation du nettoyage", .bold))
+        screen.put(row: 2, "Mode : \(deletionLabel())  ·  À libérer : \(ANSI.paint(DiskUtils.formatBytes(totalSelected), .bold, .green))")
+        screen.put(row: 3, String(repeating: "─", count: screen.cols))
 
-        for cat in selectedCats.prefix(screen.rows - row - 4) {
+        // Build the scrollable content as a list of strings, then window it.
+        var lines: [String] = []
+        let textWidth = max(40, screen.cols - 4)
+
+        for (cat, indices) in selectedPairs {
+            let filtered = cat.filtered(by: indices)
             let badge = cat.safety == .safe
                 ? ANSI.paint(" safe ", .green, .inverse)
                 : ANSI.paint(" aggr ", .yellow, .inverse)
-            let line = "  • \(cat.name) — \(DiskUtils.formatBytes(cat.totalBytes)) \(badge)"
-            screen.put(row: row, line.truncateVisible(screen.cols))
-            row += 1
+            let partial = indices.count < cat.items.count
+                ? ANSI.paint(" (\(indices.count)/\(cat.items.count))", .yellow)
+                : ""
+            let header = ANSI.paint("▸ \(cat.name)", .bold) + " — \(DiskUtils.formatBytes(filtered.totalBytes))\(partial) \(badge)"
+            lines.append(header)
+
+            let reasonColor: ANSI.Color = cat.safety == .safe ? .gray : .yellow
+            for chunk in wrap(cat.safetyReason, width: textWidth - 4) {
+                lines.append("    " + ANSI.paint(chunk, reasonColor))
+            }
+
+            let scanner = scannerMap[cat.scannerToken]
+            let commands = scanner?.previewCommands(category: filtered, mode: deletionMode) ?? []
+            if !commands.isEmpty {
+                lines.append("    " + ANSI.paint("Commandes :", .dim, .bold))
+                let toShow = commands.prefix(6)
+                for cmd in toShow {
+                    let truncated = cmd.count > textWidth - 8 ? String(cmd.prefix(textWidth - 11)) + "..." : cmd
+                    lines.append("      " + ANSI.paint("→ \(truncated)", .cyan))
+                }
+                if commands.count > toShow.count {
+                    lines.append("      " + ANSI.paint("… (\(commands.count - toShow.count) commandes de plus)", .dim))
+                }
+            }
+            lines.append("")
         }
 
-        screen.put(row: screen.rows - 3, ANSI.paint(deletionWarning(), .yellow))
-        screen.put(row: screen.rows - 1, ANSI.paint("y/↵ confirmer · n/esc annuler · d toggle dry-run · h toggle hard", .dim))
+        // Render window with scroll
+        let contentTop = 4
+        let contentBottom = screen.rows - 3
+        let visible = contentBottom - contentTop
+        let maxScroll = max(0, lines.count - visible)
+        confirmScroll = min(confirmScroll, maxScroll)
+
+        for offset in 0..<visible {
+            let idx = confirmScroll + offset
+            guard idx < lines.count else { break }
+            screen.put(row: contentTop + offset, "  " + lines[idx].truncateVisible(screen.cols - 2))
+        }
+
+        if confirmScroll > 0 {
+            screen.put(row: contentTop, ANSI.paint("  ↑ plus haut", .dim))
+        }
+        if confirmScroll < maxScroll {
+            screen.put(row: contentBottom - 1, ANSI.paint("  ↓ plus bas", .dim))
+        }
+
+        screen.put(row: screen.rows - 2, ANSI.paint(deletionWarning(), .yellow))
+        screen.put(row: screen.rows - 1, ANSI.paint("y/↵ confirmer · n/esc annuler · ↑↓ scroll · d dry-run · h hard", .dim))
+    }
+
+    private func wrap(_ text: String, width: Int) -> [String] {
+        guard width > 10 else { return [text] }
+        var lines: [String] = []
+        var current = ""
+        for word in text.split(separator: " ") {
+            if current.isEmpty {
+                current = String(word)
+            } else if current.count + 1 + word.count <= width {
+                current += " " + word
+            } else {
+                lines.append(current)
+                current = String(word)
+            }
+        }
+        if !current.isEmpty { lines.append(current) }
+        return lines
     }
 
     private func renderCleaning(progress: (label: String, freedSoFar: Int64)) {

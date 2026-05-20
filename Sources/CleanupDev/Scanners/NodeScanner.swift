@@ -43,6 +43,7 @@ struct NodeScanner: Scanner {
             name: displayName,
             safety: .aggressive,
             description: "npm/yarn/pnpm caches + node_modules et dossiers build des projets détectés",
+            safetyReason: "Chaque projet nécessitera un `npm install` ou `yarn install` (1-5 min/projet selon les dépendances). Les caches npm/yarn seront re-remplis automatiquement.",
             items: items,
             scannerToken: id
         )

@@ -15,6 +15,7 @@ struct SimulatorScanner: Scanner {
                 name: displayName,
                 safety: .safe,
                 description: "CoreSimulator/Devices (xcrun absent)",
+                safetyReason: "xcrun absent — impossible de distinguer les simulateurs actifs des unavailable. Confirmation requise.",
                 items: [CleanItem(path: devicesPath, sizeBytes: totalSize, label: "Devices")],
                 requiresExplicitConfirmation: true,
                 scannerToken: id
@@ -42,9 +43,15 @@ struct SimulatorScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "Supprime les simulateurs marqués 'unavailable' via `xcrun simctl delete unavailable`",
+            safetyReason: "Ne supprime que les simulateurs marqués 'unavailable' par Xcode (versions iOS supprimées). Les simulateurs actifs ne sont jamais touchés.",
             items: items,
             scannerToken: id
         )
+    }
+
+    func previewCommands(category: CleanCategory, mode: DeletionMode) -> [String] {
+        if mode == .dryRun { return ["(dry-run) xcrun simctl delete unavailable"] }
+        return ["xcrun simctl delete unavailable"]
     }
 
     func clean(category: CleanCategory, mode: DeletionMode, progress: (String) -> Void) -> Int64 {

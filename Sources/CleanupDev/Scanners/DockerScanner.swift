@@ -16,6 +16,7 @@ struct DockerScanner: Scanner {
                 name: displayName,
                 safety: .aggressive,
                 description: "Docker CLI absent — taille reportée uniquement",
+                safetyReason: "CLI Docker absent : impossible de prune proprement. Suppression manuelle non recommandée.",
                 items: [CleanItem(path: containerBase, sizeBytes: baseSize, label: "Docker Data (CLI absent)")],
                 requiresExplicitConfirmation: true,
                 scannerToken: id
@@ -37,10 +38,17 @@ struct DockerScanner: Scanner {
             id: id,
             name: displayName,
             safety: .safe,
-            description: daemonUp ? "docker system prune -f" : "Démarrer Docker Desktop pour pouvoir nettoyer",
+            description: daemonUp ? "docker system prune -a -f --volumes" : "Démarrer Docker Desktop pour pouvoir nettoyer",
+            safetyReason: "Conteneurs/images supprimés seront re-pullés ou re-buildés selon les besoins. ⚠ Les volumes nommés non utilisés sont aussi supprimés.",
             items: [item],
             scannerToken: id
         )
+    }
+
+    func previewCommands(category: CleanCategory, mode: DeletionMode) -> [String] {
+        if Shell.which("docker") == nil { return ["(docker CLI absent)"] }
+        if mode == .dryRun { return ["(dry-run) docker system prune -a -f --volumes"] }
+        return ["docker system prune -a -f --volumes"]
     }
 
     func clean(category: CleanCategory, mode: DeletionMode, progress: (String) -> Void) -> Int64 {

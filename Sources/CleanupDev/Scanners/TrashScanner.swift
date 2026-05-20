@@ -13,9 +13,15 @@ struct TrashScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "Contenu de la Corbeille système",
+            safetyReason: "Vide définitivement la Corbeille. Cette action est irréversible — tu ne pourras pas récupérer les fichiers même en cliquant sur 'Remettre' dans le Finder.",
             items: [CleanItem(path: path, sizeBytes: size, label: "~/.Trash")],
             scannerToken: id
         )
+    }
+
+    func previewCommands(category: CleanCategory, mode: DeletionMode) -> [String] {
+        if mode == .dryRun { return ["(dry-run) osascript: empty Finder trash"] }
+        return ["osascript -e 'tell application \"Finder\" to empty trash'"]
     }
 
     func clean(category: CleanCategory, mode: DeletionMode, progress: (String) -> Void) -> Int64 {

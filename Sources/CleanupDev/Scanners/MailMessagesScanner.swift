@@ -33,6 +33,7 @@ struct MailMessagesScanner: Scanner {
             name: displayName,
             safety: .aggressive,
             description: "Pièces jointes téléchargées par Mail.app et iMessage",
+            safetyReason: "⚠ Pièces jointes potentiellement importantes (PDF reçus par mail, photos iMessage). Les emails et conversations restent intacts, mais les pièces jointes seront supprimées de Mac. iMessage peut re-télécharger depuis iCloud si Messages dans iCloud est actif.",
             items: items,
             requiresExplicitConfirmation: true,
             scannerToken: id

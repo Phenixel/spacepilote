@@ -34,6 +34,7 @@ struct DaVinciScanner: Scanner {
             name: displayName,
             safety: .aggressive,
             description: "Caches DaVinci Resolve (jamais les projets utilisateur)",
+            safetyReason: "Caches optimisés/proxy/galerie regénérés au besoin par DaVinci. Les projets utilisateur sont préservés mais nécessiteront un nouveau rendu des optimized media (peut être long sur de gros projets).",
             items: items,
             requiresExplicitConfirmation: true,
             scannerToken: id

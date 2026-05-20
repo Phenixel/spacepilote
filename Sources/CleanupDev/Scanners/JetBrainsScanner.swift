@@ -18,6 +18,7 @@ struct JetBrainsScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "Caches et logs JetBrains (IntelliJ, Android Studio, etc.)",
+            safetyReason: "Caches d'indexation reconstruits au prochain lancement de l'IDE (le premier démarrage peut être plus lent).",
             items: items,
             scannerToken: id
         )

@@ -46,6 +46,7 @@ struct SystemCachesScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "Caches et logs d'applications macOS (re-créés à l'usage)",
+            safetyReason: "Caches d'applications tierces (Spotify, Slack, etc.) regénérés à l'usage normal. Les logs de diagnostic sont des rapports de crash anciens, sans impact fonctionnel.",
             items: items,
             scannerToken: id
         )

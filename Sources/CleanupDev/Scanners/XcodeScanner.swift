@@ -30,6 +30,7 @@ struct XcodeScanner: Scanner {
             name: displayName,
             safety: .safe,
             description: "DerivedData, Archives, DeviceSupport, Caches Xcode",
+            safetyReason: "DerivedData et caches regénérés au prochain build (1–5 min selon le projet). Les Archives contiennent des builds release — confirmation explicite requise.",
             items: items,
             requiresExplicitConfirmation: requiresExplicit,
             scannerToken: id

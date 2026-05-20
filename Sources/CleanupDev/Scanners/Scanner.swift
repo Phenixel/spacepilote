@@ -5,6 +5,11 @@ protocol Scanner {
     var displayName: String { get }
     func scan(config: AppConfig) -> CleanCategory?
     func clean(category: CleanCategory, mode: DeletionMode, progress: (String) -> Void) -> Int64
+
+    /// Human-readable list of operations the cleaner would perform on the given
+    /// (already filtered) category. Default implementation lists Trash/rm commands.
+    /// Override for scanners that delegate to a single bulk command.
+    func previewCommands(category: CleanCategory, mode: DeletionMode) -> [String]
 }
 
 extension Scanner {
@@ -23,6 +28,17 @@ extension Scanner {
             }
         }
         return freed
+    }
+
+    func previewCommands(category: CleanCategory, mode: DeletionMode) -> [String] {
+        category.items.map { item in
+            let target = item.label ?? item.path
+            switch mode {
+            case .trash: return "Trash → \(target)"
+            case .hard: return "rm -rf \(item.path)"
+            case .dryRun: return "(dry-run) Trash → \(target)"
+            }
+        }
     }
 
     private func modeLabel(_ mode: DeletionMode) -> String {

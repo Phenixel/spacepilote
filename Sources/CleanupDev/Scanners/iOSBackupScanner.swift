@@ -29,6 +29,7 @@ struct iOSBackupScanner: Scanner {
             name: displayName,
             safety: .aggressive,
             description: "Sauvegardes iOS locales — vérifier qu'iCloud Backup est actif avant de supprimer",
+            safetyReason: "⚠ Sauvegardes locales d'iPhone/iPad. Si iCloud Backup n'est pas activé, supprimer ici peut signifier perdre la dernière sauvegarde de l'appareil. Vérifie Réglages > [Ton nom] > iCloud > Sauvegarde iCloud sur ton iPhone avant.",
             items: items,
             requiresExplicitConfirmation: true,
             scannerToken: id

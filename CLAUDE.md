@@ -138,6 +138,41 @@ téléchargements (~/Downloads >90j, >5 MB).
 Pour ajouter un scanner, voir la section "Ajouter un nouveau scanner" et inscrire
 l'instance dans `ScannerRegistry.all(config:)` (Scanner.swift).
 
+## Sélection fine
+
+Le TUI gère la sélection au niveau de l'item, pas seulement de la catégorie.
+État interne : `itemSelection: [String: Set<Int>]` mappant un categoryId à
+l'ensemble des indices d'items sélectionnés.
+
+- Liste principale : `space` toggle la catégorie entière. La checkbox affiche
+  `[ ]` (rien), `[~]` (partiel — la liste indique aussi "X/Y"), `[x]` (tout).
+- Détail (`enter`) : `space` toggle item par item, `a` tout sélectionner /
+  désélectionner, `i` inverser la sélection.
+- Au moment du nettoyage, chaque `CleanCategory` est filtrée via
+  `CleanCategory.filtered(by:)` pour ne passer que les items sélectionnés au
+  scanner.
+
+## Aperçu des commandes (preview)
+
+Chaque scanner expose `previewCommands(category:mode:) -> [String]` (extension
+par défaut sur le protocole `Scanner`). Override fait pour les scanners qui
+délèguent à une commande shell unique : `DockerScanner` (`docker system prune`),
+`SimulatorScanner` (`xcrun simctl delete unavailable`), `TimeMachineScanner`
+(`tmutil deletelocalsnapshots <date>` par snapshot), `HomebrewScanner`
+(`brew cleanup -s --prune=all`), `TrashScanner` (`osascript ... empty trash`).
+
+L'écran de confirmation TUI et l'output de `cleanup-dev clean` affichent ces
+commandes pour que l'utilisateur sache exactement ce qui va s'exécuter avant
+de confirmer.
+
+## Safety reasons
+
+Chaque `CleanCategory` porte un champ `safetyReason: String` qui explique en
+français le coût/risque de la suppression (re-téléchargement, ré-installation,
+durée, perte potentielle de données utilisateur). Affiché dans l'écran de
+confirmation TUI et dans `cleanup-dev clean`. Provided par chaque scanner —
+defaults génériques si non fournis.
+
 ## Pie chart
 
 `TUI/PieChart.swift` rend un donut chart ASCII via algorithme polaire (calcule

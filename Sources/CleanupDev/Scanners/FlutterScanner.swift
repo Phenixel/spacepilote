@@ -28,6 +28,7 @@ struct FlutterScanner: Scanner {
             name: displayName,
             safety: hasAggressive ? .aggressive : .safe,
             description: "pub-cache (re-téléchargeable), .dart, .flutter",
+            safetyReason: "Le pub-cache sera re-téléchargé au prochain `flutter pub get` (peut prendre plusieurs minutes selon la connexion et la taille des dépendances). Les caches .dart/.flutter sont automatiques.",
             items: items,
             scannerToken: id
         )
