@@ -1,0 +1,120 @@
+# cleanup-dev
+
+CLI macOS qui scanne et nettoie les caches de développement (Flutter, Android, iOS,
+Node, Docker, JetBrains, etc.) ainsi qu'un ensemble de caches système au-delà du dev.
+Le binaire propose deux modes : un TUI interactif plein écran (par défaut) et un
+mode CLI scriptable pour automation.
+
+## Stack
+
+- **Langage** : Swift 5.9+ via Swift Package Manager
+- **Plateforme cible** : macOS 13+
+- **Dépendance unique** : `apple/swift-argument-parser`
+- **Aucune dépendance ncurses / SwiftTUI** : le TUI est rendu à la main via codes
+  ANSI + raw mode sur STDIN (`tcsetattr`)
+
+## Commandes courantes
+
+```bash
+swift build                          # build debug
+swift build -c release               # build release → .build/release/cleanup-dev
+swift test                           # run tests
+swift run cleanup-dev scan           # quick run via SPM
+.build/release/cleanup-dev           # lance le TUI
+.build/release/cleanup-dev scan      # rapport plat
+.build/release/cleanup-dev clean --dry-run --yes
+```
+
+## Architecture
+
+```
+Sources/CleanupDev/
+├── main.swift              # CleanupDev root command, route vers subcommands
+├── Commands/               # ScanCommand, CleanCommand, TUICommand, WatchCommand
+├── Scanners/               # un fichier par catégorie ; tous conforment au protocole Scanner
+├── TUI/                    # rendering ANSI : RawMode, KeyReader, Screen, BarRenderer, PieChart
+├── Core/                   # Shell, DiskUtils, ANSI, Trash, Logger, Config, ProjectDetector
+└── Models/                 # Safety (enum), CleanCategory, ScanReport
+```
+
+Le **protocole `Scanner`** (Sources/CleanupDev/Scanners/Scanner.swift) est le point
+d'extension principal. Chaque scanner :
+
+1. Implémente `scan(config:) -> CleanCategory?` : retourne `nil` si aucun cache trouvé,
+   sinon une `CleanCategory` avec ses `items` (chemins + tailles).
+2. Implémente `clean(category:mode:progress:) -> Int64` : nettoie selon le mode
+   (`.trash`, `.hard`, `.dryRun`) et retourne le nombre d'octets effectivement libérés.
+3. Est enregistré dans `ScannerRegistry.all(config:)` pour apparaître dans le scan.
+
+Les scanners qui se contentent de supprimer leurs `items` peuvent appeler
+`defaultClean(category:mode:progress:)` fourni par l'extension du protocole.
+
+## Calcul des tailles
+
+`DiskUtils.folderSize(_:)` shell-out à `du -sk` plutôt qu'un walker `FileManager`
+custom — `du` est nettement plus rapide sur des arbres de fichiers larges
+(`node_modules`, `.gradle/caches`, etc.).
+
+## Suppression : Corbeille vs hard
+
+Par défaut, suppression via `FileManager.trashItem(at:resultingItemURL:)` —
+les fichiers atterrissent dans `~/.Trash/` et restent récupérables. Le mode `--hard`
+shortcut vers `FileManager.removeItem` pour libérer l'espace immédiatement.
+`Time Machine local snapshots` et `Docker prune` ont leur propre mécanisme natif
+et ne passent jamais par la Corbeille.
+
+## TUI : raw mode et alt screen
+
+`RawMode.enter()` désactive `ICANON` + `ECHO` + `ISIG` sur STDIN, ce qui permet de
+lire les touches une à une (incluant les séquences arrow keys `\e[A/B/C/D`).
+Le `defer { RawMode.exit() }` et un handler SIGINT garantissent que le terminal
+revient en état normal même en cas de crash. L'alt screen
+(`\e[?1049h` / `\e[?1049l`) isole le rendu du scrollback.
+
+## Config utilisateur
+
+`~/.cleanup-dev.json` (créé au premier lancement) :
+
+```json
+{
+  "projectSearchPaths": ["~/Documents", "~/Dev"],
+  "projectSearchMaxDepth": 6,
+  "watch": { "thresholdGB": 5.0, "intervalMinutes": 60 },
+  "exclude": [],
+  "neverDelete": []
+}
+```
+
+`projectSearchPaths` sert au `NodeScanner` pour trouver les `node_modules` via
+`ProjectDetector` (cherche `pubspec.yaml`, `package.json`, `build.gradle`).
+
+## Rapport
+
+Chaque exécution écrit `~/Desktop/cleanup_rapport_YYYY-MM-DD_HH-MM-SS.txt`.
+Le `Logger` (singleton) bufferise les lignes et flush à la fin.
+
+## Ajouter un nouveau scanner
+
+1. Créer `Sources/CleanupDev/Scanners/MyScanner.swift` conformant à `Scanner`
+2. Implémenter `scan(config:)` qui retourne une `CleanCategory` ou `nil`
+3. Choisir une `Safety` : `.safe` (caches re-générés automatiquement) ou
+   `.aggressive` (caches dont la regénération est lente — pub-cache, gradle)
+4. Implémenter `clean(...)` (ou appeler `defaultClean(...)`)
+5. Ajouter une instance dans `ScannerRegistry.all(config:)`
+6. Ajouter un test dans `Tests/CleanupDevTests/` qui exerce `scan(config:)`
+   sur un répertoire temporaire factice
+
+## Tests
+
+`swift test` exécute le target `CleanupDevTests`. Les tests utilisent des
+répertoires temporaires (`FileManager.default.temporaryDirectory`) pour ne pas
+toucher au home réel. Pas de mocks — on shell-out à `du` et à `FileManager`
+comme en prod.
+
+## Sécurité : ce qui n'est JAMAIS supprimé
+
+- Les AVD Android complets (seulement leurs snapshots)
+- Les projets DaVinci Resolve (seulement les caches optimisés)
+- Les iOS backups (rapportés mais confirmation explicite requise)
+- Tout ce qui matche `neverDelete` dans la config
+- Les chemins dans `exclude` ne sont pas explorés par `ProjectDetector`
