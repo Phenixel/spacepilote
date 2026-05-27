@@ -105,9 +105,16 @@ swift test       # 53 tests
 swift run spacepilote scan
 ```
 
-Voir [`CLAUDE.md`](CLAUDE.md) pour le détail de l'architecture, le protocole
-`Scanner` et comment ajouter un nouveau scanner.
+Voir [`CONTRIBUTING.md`](CONTRIBUTING.md) pour le workflow de contribution
+(setup, style, comment ajouter un scanner, etc.) et [`CLAUDE.md`](CLAUDE.md)
+pour le détail de l'architecture.
+
+Pour signaler une faille de sécurité, voir [`SECURITY.md`](SECURITY.md).
 
 ## License
 
-MIT — voir [`LICENSE`](LICENSE).
+[PolyForm Noncommercial License 1.0.0](LICENSE) — usage non-commercial libre
+(personnel, hobby, recherche, ONG, éducation, etc.). Tout usage commercial
+nécessite une licence séparée : ouvre une Issue pour en discuter.
+
+C'est une licence *source-available*, pas une licence OSS au sens OSI.
