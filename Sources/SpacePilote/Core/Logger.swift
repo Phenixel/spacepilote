@@ -12,7 +12,7 @@ final class Logger {
 
     private let reportURL: URL
     private let formatter: DateFormatter
-    private let queue = DispatchQueue(label: "cleanup-dev.logger")
+    private let queue = DispatchQueue(label: "spacepilote.logger")
     private var buffer: String = ""
 
     private init() {
@@ -21,14 +21,14 @@ final class Logger {
         df.locale = Locale(identifier: "en_US_POSIX")
         let stamp = df.string(from: Date())
         let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        self.reportURL = desktop.appendingPathComponent("cleanup_rapport_\(stamp).txt")
+        self.reportURL = desktop.appendingPathComponent("spacepilote_rapport_\(stamp).txt")
 
         let line = DateFormatter()
         line.dateFormat = "yyyy-MM-dd HH:mm:ss"
         line.locale = Locale(identifier: "en_US_POSIX")
         self.formatter = line
 
-        buffer.append("=== cleanup-dev report — \(stamp) ===\n\n")
+        buffer.append("=== spacepilote report — \(stamp) ===\n\n")
     }
 
     func log(_ level: Level, _ message: String) {

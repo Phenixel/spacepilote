@@ -1,5 +1,5 @@
 import XCTest
-@testable import CleanupDev
+@testable import SpacePilote
 
 final class ProjectDetectorTests: XCTestCase {
 
@@ -7,7 +7,7 @@ final class ProjectDetectorTests: XCTestCase {
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cleanup-dev-pd-\(UUID().uuidString)")
+            .appendingPathComponent("spacepilote-pd-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 

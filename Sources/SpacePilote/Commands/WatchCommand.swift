@@ -20,7 +20,7 @@ struct WatchCommand: ParsableCommand {
         let thresholdBytes = Int64(threshold * 1024 * 1024 * 1024)
         let scanners = ScannerRegistry.all(config: config)
 
-        print(ANSI.paint("cleanup-dev watch", .bold))
+        print(ANSI.paint("spacepilote watch", .bold))
         print("Seuil: \(threshold) Go · intervalle: \(intervalMin) min")
         print("Ctrl+C pour arrêter.")
         print()

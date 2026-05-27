@@ -353,7 +353,7 @@ final class TUIApp {
 
     private func headerLine() -> String {
         let total = DiskUtils.formatBytes(report.totalScanned)
-        let title = ANSI.paint(" cleanup-dev ", .bold, .inverse)
+        let title = ANSI.paint(" spacepilote ", .bold, .inverse)
         let modeBadge: String
         switch deletionMode {
         case .trash: modeBadge = ANSI.paint(" trash ", .green, .inverse)
@@ -643,7 +643,7 @@ final class TUIApp {
     private func renderSummaryToStdout() {
         // Once we leave alt screen, print a recap.
         print()
-        print(ANSI.paint("cleanup-dev — fin de session", .bold))
+        print(ANSI.paint("spacepilote — fin de session", .bold))
         print("  Analysé    : \(DiskUtils.formatBytes(report.totalScanned))")
         print("  Libéré     : \(ANSI.paint(DiskUtils.formatBytes(totalFreed), .green, .bold))")
         print("  Rapport    : \(Logger.shared.path)")

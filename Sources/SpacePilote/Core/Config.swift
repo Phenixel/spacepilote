@@ -22,7 +22,7 @@ struct AppConfig: Codable {
 
     static var configURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".cleanup-dev.json")
+            .appendingPathComponent(".spacepilote.json")
     }
 
     static func loadOrCreate() -> AppConfig {

@@ -1,4 +1,4 @@
-# cleanup-dev
+# spacepilote
 
 CLI macOS qui scanne et nettoie les caches de développement (Flutter, Android, iOS,
 Node, Docker, JetBrains, etc.) ainsi qu'un ensemble de caches système au-delà du dev
@@ -20,26 +20,26 @@ affiche un donut chart ASCII de la répartition par catégorie.
 
 ```bash
 swift build                          # build debug
-swift build -c release               # build release → .build/release/cleanup-dev
+swift build -c release               # build release → .build/release/spacepilote
 swift test                           # run tests
-swift run cleanup-dev scan           # quick run via SPM
-.build/release/cleanup-dev           # lance le TUI
-.build/release/cleanup-dev scan      # rapport plat
-.build/release/cleanup-dev clean --dry-run --yes
+swift run spacepilote scan           # quick run via SPM
+.build/release/spacepilote           # lance le TUI
+.build/release/spacepilote scan      # rapport plat
+.build/release/spacepilote clean --dry-run --yes
 ```
 
 ## Architecture
 
 ```
-Sources/CleanupDev/
-├── main.swift              # CleanupDev root command, route vers subcommands
+Sources/SpacePilote/
+├── main.swift              # SpacePilote root command, route vers subcommands
 ├── Commands/               # ScanCommand, CleanCommand, TUICommand, WatchCommand
 ├── Scanners/               # un fichier par catégorie ; tous conforment au protocole Scanner
 ├── TUI/                    # rendering ANSI : RawMode, KeyReader, Screen, BarRenderer, PieChart
 ├── Core/                   # Shell, DiskUtils, ANSI, Trash, Logger, Config, ProjectDetector
 └── Models/                 # Safety (enum), CleanCategory, ScanReport
 
-Tests/CleanupDevTests/
+Tests/SpacePiloteTests/
 ├── DiskUtilsTests.swift        # formatBytes, expandTilde, folderSize via du
 ├── ProjectDetectorTests.swift  # marker detection, depth, exclude, noise skipping
 ├── BarRendererTests.swift      # bar + ProgressBar edge cases (zero/full/overflow)
@@ -48,7 +48,7 @@ Tests/CleanupDevTests/
 └── ShellTests.swift            # echo, which, missing binary
 ```
 
-Le **protocole `Scanner`** (Sources/CleanupDev/Scanners/Scanner.swift) est le point
+Le **protocole `Scanner`** (Sources/SpacePilote/Scanners/Scanner.swift) est le point
 d'extension principal. Chaque scanner :
 
 1. Implémente `scan(config:) -> CleanCategory?` : retourne `nil` si aucun cache trouvé,
@@ -84,7 +84,7 @@ revient en état normal même en cas de crash. L'alt screen
 
 ## Config utilisateur
 
-`~/.cleanup-dev.json` (créé au premier lancement) :
+`~/.spacepilote.json` (créé au premier lancement) :
 
 ```json
 {
@@ -101,23 +101,23 @@ revient en état normal même en cas de crash. L'alt screen
 
 ## Rapport
 
-Chaque exécution écrit `~/Desktop/cleanup_rapport_YYYY-MM-DD_HH-MM-SS.txt`.
+Chaque exécution écrit `~/Desktop/spacepilote_rapport_YYYY-MM-DD_HH-MM-SS.txt`.
 Le `Logger` (singleton) bufferise les lignes et flush à la fin.
 
 ## Ajouter un nouveau scanner
 
-1. Créer `Sources/CleanupDev/Scanners/MyScanner.swift` conformant à `Scanner`
+1. Créer `Sources/SpacePilote/Scanners/MyScanner.swift` conformant à `Scanner`
 2. Implémenter `scan(config:)` qui retourne une `CleanCategory` ou `nil`
 3. Choisir une `Safety` : `.safe` (caches re-générés automatiquement) ou
    `.aggressive` (caches dont la regénération est lente — pub-cache, gradle)
 4. Implémenter `clean(...)` (ou appeler `defaultClean(...)`)
 5. Ajouter une instance dans `ScannerRegistry.all(config:)`
-6. Ajouter un test dans `Tests/CleanupDevTests/` qui exerce `scan(config:)`
+6. Ajouter un test dans `Tests/SpacePiloteTests/` qui exerce `scan(config:)`
    sur un répertoire temporaire factice
 
 ## Tests
 
-`swift test` exécute le target `CleanupDevTests`. Les tests utilisent des
+`swift test` exécute le target `SpacePiloteTests`. Les tests utilisent des
 répertoires temporaires (`FileManager.default.temporaryDirectory`) pour ne pas
 toucher au home réel. Pas de mocks — on shell-out à `du` et à `FileManager`
 comme en prod.
@@ -161,7 +161,7 @@ délèguent à une commande shell unique : `DockerScanner` (`docker system prune
 (`tmutil deletelocalsnapshots <date>` par snapshot), `HomebrewScanner`
 (`brew cleanup -s --prune=all`), `TrashScanner` (`osascript ... empty trash`).
 
-L'écran de confirmation TUI et l'output de `cleanup-dev clean` affichent ces
+L'écran de confirmation TUI et l'output de `spacepilote clean` affichent ces
 commandes pour que l'utilisateur sache exactement ce qui va s'exécuter avant
 de confirmer.
 
@@ -170,7 +170,7 @@ de confirmer.
 Chaque `CleanCategory` porte un champ `safetyReason: String` qui explique en
 français le coût/risque de la suppression (re-téléchargement, ré-installation,
 durée, perte potentielle de données utilisateur). Affiché dans l'écran de
-confirmation TUI et dans `cleanup-dev clean`. Provided par chaque scanner —
+confirmation TUI et dans `spacepilote clean`. Provided par chaque scanner —
 defaults génériques si non fournis.
 
 ## Pie chart

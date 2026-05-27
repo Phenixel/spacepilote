@@ -64,7 +64,7 @@ func runScan(scanners: [Scanner], config: AppConfig, showProgress: Bool) -> Scan
 
 func printTextReport(_ report: ScanReport) {
     print()
-    print(ANSI.paint("cleanup-dev — rapport de scan", .bold))
+    print(ANSI.paint("spacepilote — rapport de scan", .bold))
     print(String(repeating: "─", count: 60))
 
     let categories = report.sortedBySize

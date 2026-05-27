@@ -1,5 +1,5 @@
 import XCTest
-@testable import CleanupDev
+@testable import SpacePilote
 
 final class DiskUtilsTests: XCTestCase {
 
@@ -32,7 +32,7 @@ final class DiskUtilsTests: XCTestCase {
 
     func testFolderSize_emptyDir() throws {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cleanup-dev-test-\(UUID().uuidString)")
+            .appendingPathComponent("spacepilote-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -44,7 +44,7 @@ final class DiskUtilsTests: XCTestCase {
 
     func testFolderSize_withFile() throws {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cleanup-dev-test-\(UUID().uuidString)")
+            .appendingPathComponent("spacepilote-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -61,7 +61,7 @@ final class DiskUtilsTests: XCTestCase {
 
     func testListChildren() throws {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cleanup-dev-test-\(UUID().uuidString)")
+            .appendingPathComponent("spacepilote-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 

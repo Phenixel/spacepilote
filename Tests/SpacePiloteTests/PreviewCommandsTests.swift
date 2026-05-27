@@ -1,5 +1,5 @@
 import XCTest
-@testable import CleanupDev
+@testable import SpacePilote
 
 final class PreviewCommandsTests: XCTestCase {
 

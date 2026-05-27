@@ -2,26 +2,26 @@
 import PackageDescription
 
 let package = Package(
-    name: "cleanup-dev",
+    name: "spacepilote",
     platforms: [
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "cleanup-dev", targets: ["CleanupDev"])
+        .executable(name: "spacepilote", targets: ["SpacePilote"])
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.3.0")
     ],
     targets: [
         .executableTarget(
-            name: "CleanupDev",
+            name: "SpacePilote",
             dependencies: [
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
             ]
         ),
         .testTarget(
-            name: "CleanupDevTests",
-            dependencies: ["CleanupDev"]
+            name: "SpacePiloteTests",
+            dependencies: ["SpacePilote"]
         )
     ]
 )
